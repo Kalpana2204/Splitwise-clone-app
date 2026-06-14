@@ -1,0 +1,120 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  username     String
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // Relationships
+  groupsCreated    Group[]        @relation("GroupCreator")
+  groupMemberships GroupMember[]
+  expensesPaid     Expense[]      @relation("ExpensePayer")
+  expensesCreated  Expense[]      @relation("ExpenseCreator")
+  expenseSplits    ExpenseSplit[]
+  settlementsPaid  Settlement[]   @relation("SettlementPayer")
+  settlementsRecv  Settlement[]   @relation("SettlementPayee")
+  chatMessages     ChatMessage[]
+}
+
+model Group {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  creatorId   Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relationships
+  creator     User          @relation("GroupCreator", fields: [creatorId], references: [id])
+  members     GroupMember[]
+  expenses    Expense[]
+  settlements Settlement[]
+}
+
+model GroupMember {
+  groupId  Int
+  userId   Int
+  joinedAt DateTime @default(now())
+
+  // Relationships
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+}
+
+enum SplitType {
+  EQUALLY
+  UNEQUALLY
+  PERCENTAGE
+  SHARE
+}
+
+model Expense {
+  id          Int           @id @default(autoincrement())
+  groupId     Int
+  description String
+  amount      Decimal       @db.Decimal(10, 2)
+  payerId     Int
+  creatorId   Int
+  splitType   SplitType     @default(EQUALLY)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relationships
+  group     Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payer     User           @relation("ExpensePayer", fields: [payerId], references: [id])
+  creator   User           @relation("ExpenseCreator", fields: [creatorId], references: [id])
+  splits    ExpenseSplit[]
+  messages  ChatMessage[]
+}
+
+model ExpenseSplit {
+  id        Int      @id @default(autoincrement())
+  expenseId Int
+  userId    Int
+  amount    Decimal  @db.Decimal(10, 2) // Calculated amount this user owes
+  shareVal  Decimal  @db.Decimal(10, 2) // Original input share/percentage/amount
+
+  // Relationships
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([expenseId, userId])
+}
+
+model Settlement {
+  id        Int      @id @default(autoincrement())
+  groupId   Int
+  payerId   Int
+  payeeId   Int
+  amount    Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+
+  // Relationships
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payer User  @relation("SettlementPayer", fields: [payerId], references: [id])
+  payee User  @relation("SettlementPayee", fields: [payeeId], references: [id])
+}
+
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  expenseId Int
+  userId    Int
+  message   String   @db.Text
+  createdAt DateTime @default(now())
+
+  // Relationships
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
